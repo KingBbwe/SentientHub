@@ -1,7 +1,7 @@
 /* Sentient portraits for The Chronicles of Auld Ewe. Shared by Hex-Die and identify-eweself: keep in sync.
    Keyed on the Character's lineage name, so the Character contract is unchanged. Matches confirmed by the commander 2027-01-01.
    A lineage with no art yet shows the Character's name hexagram as a sigil. Still without art: Lamoling Seafleeces,
-   Mersheep Eweings. The commander cleared Raiinmaker images for use, 2027-01-01. Eweing Tinkerwools has art ready but is not yet a playable lineage. */
+   Mersheep Eweings. The commander cleared Raiinmaker images for use, 2027-01-01. */
 (function (root) {
     'use strict';
     var DIR = 'assets/avatars/';
