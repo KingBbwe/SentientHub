@@ -1,0 +1,184 @@
+/* SentientHub app: the screen around hubstate.js. All text is set with textContent, never as HTML, because character files come from anywhere. */
+(function () {
+  'use strict';
+  var S = window.HubState, H = window.HexDie, CH = window.AuldEweCharacter, A = window.AuldEweActions, TG = window.AuldEweTongues, AV = window.AuldEweAvatar, D = window.HubData, SND = window.AuldEweSound;
+  var KEY = 'sentientHub.v1', UNDO = 12, LOG = 60, HEXDIE = 'https://hex-die.onrender.com/';
+  var $ = function (id) { return document.getElementById(id); };
+  var db = { current: null, roster: {} }, domain = 'physical';
+  var RES = { resilience: ['Resilience', '52, 211, 153'], disquiet: ['Disquiet', '167, 139, 250'], skulduggery: ['Skulduggery', '244, 63, 94'], grace: ['Grace', '245, 200, 90'], fate: ['Fate Points', '139, 92, 246'], tp: ['Tongue Power', '34, 211, 238'],
+    type1: ['Type 1 crystals'], type2: ['Type 2 crystals'], type3: ['Type 3 crystals'], type4: ['Type 4 crystals'], inGameFuddy: ['In-game Fuddy'], legendary: ['Legendary'], volitional: ['Volitional'], ovine: ['Ovine'] };
+  var nameOf = function (r) { return RES[r][0]; }, cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
+
+  function el(tag, text, cls, parent) { var n = document.createElement(tag); if (text !== null && text !== undefined) n.textContent = text; if (cls) n.className = cls; if (parent) parent.appendChild(n); return n; }
+  function rng() { var a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; }
+  function notice(t) { $('notice').textContent = t || ''; if (t) window.scrollTo(0, 0); }
+
+  // ---------------- storage: this browser only ----------------
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { notice('This browser would not save your record. Use "Save a backup" on the Table tab before you close the page.'); } }
+  function goodEntry(e) { try { return !!e && CH.validateCharacter(e.character).ok && S.valid(e.state) && Array.isArray(e.log); } catch (x) { return false; } }
+  function load() {
+    var d = null; try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+    if (d && d.roster) Object.keys(d.roster).forEach(function (id) { if (goodEntry(d.roster[id])) { d.roster[id].undo = Array.isArray(d.roster[id].undo) ? d.roster[id].undo.filter(S.valid) : []; db.roster[id] = d.roster[id]; } });
+    db.current = d && db.roster[d.current] ? d.current : Object.keys(db.roster)[0] || null;
+  }
+  var me = function () { return db.roster[db.current]; };
+
+  // ---------------- bringing a Sentient in ----------------
+  function bring(o) {
+    var c = o, backup = null;
+    if (o && o.schema === 'auld-ewe.sentient') { c = o.character; backup = o; }
+    var v = { ok: false, errors: ['not a Character file'] }; try { v = CH.validateCharacter(c); } catch (e) {}
+    if (!v.ok) { notice('That file is not a usable Sentient: ' + v.errors.slice(0, 2).join('; ') + '.'); return false; }
+    if (backup && !goodEntry({ character: c, state: backup.state, log: backup.log })) { notice('That backup is damaged, so nothing was loaded.'); return false; }
+    var old = db.roster[c.id];
+    if (backup) {
+      if (old && !confirm('Replace the record of ' + old.character.name + ' in this browser with the backup?')) return false;
+      db.roster[c.id] = { character: c, state: backup.state, log: backup.log.slice(0, LOG).map(function (l) { return { t: +l.t || 0, m: String(l.m) }; }), undo: [], path: backup.path === 'ganga' || backup.path === 'doshi' ? backup.path : 'none' };
+    } else if (old) {
+      old.character = c; var max = S.create(c.attributes.Will).resilienceMax;                    // points spent in the Forge since may have changed Will
+      if (max !== old.state.resilienceMax) { old.state.resilienceMax = max; old.state.resilience = Math.min(old.state.resilience, max); }
+    } else db.roster[c.id] = { character: c, state: S.create(c.attributes.Will, c.tribe && TG.find(c.tribe.tongue) ? c.tribe.tongue : null), log: [{ t: Date.now(), m: c.name + ' enters the record.' }], undo: [], path: 'none' };
+    db.current = c.id; domain = 'physical'; notice(''); $('result').textContent = ''; $('result').className = ''; save(); paint(); return true;
+  }
+  function readFile(input) {
+    var f = input.files[0]; if (!f) return; var r = new FileReader();
+    r.onload = function () { var o = null; try { o = JSON.parse(r.result); } catch (e) {} if (!o) notice('That file is not valid JSON.'); else if (bring(o)) { SND.play('oraclize'); window.scrollTo(0, 0); } input.value = ''; };
+    r.readAsText(f);
+  }
+
+  // Every change goes through here, so each one is logged, saved and can be undone.
+  function commit(state, message) {
+    var e = me(); e.undo.push(e.state); if (e.undo.length > UNDO) e.undo.shift();
+    e.state = state; e.log.unshift({ t: Date.now(), m: message }); e.log.length = Math.min(e.log.length, LOG); save(); paint();
+  }
+
+  // ---------------- painting ----------------
+  var VEINS = '<svg viewBox="0 0 100 100" fill="none" stroke="#3b0a2a" stroke-width="1.5"><path d="M0 30Q18 34 24 46T38 56M100 26Q82 32 78 45T64 52M14 88Q24 74 34 72T44 62M88 84Q78 72 68 70T58 62M50 0Q48 14 54 22T50 36M6 60Q16 58 22 62M95 58Q86 56 80 61"/></svg>';
+  var GHOST = '<svg viewBox="0 0 100 100"><defs><linearGradient id="gh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d6f1ff" stop-opacity=".62"/><stop offset=".55" stop-color="#8fd0f5" stop-opacity=".3"/><stop offset="1" stop-color="#8fd0f5" stop-opacity="0"/></linearGradient></defs><path fill="url(#gh)" d="M27 15c7.500 0 12.500 6 12.500 14.500 0 6.500-2.200 11.500-5.500 15 0 5 1.500 7 7 9 9 3.500 15 12 18 40H-5c2-28 7-36.500 16-40 6-2 8.500-4 8.500-9-3.800-3.500-6-8.500-6-15C13.500 21 18.800 15 27 15z"/><g fill="#03101c" fill-opacity=".8"><ellipse cx="22.500" cy="31" rx="2.500" ry="2.900"/><ellipse cx="31.500" cy="31" rx="2.500" ry="2.900"/></g></svg>';
+  function portrait(c, s) {
+    var p = AV.build(c), f = p.querySelector('.av-frame'), v = { hurt: 1 - s.resilience / s.resilienceMax, dark: Math.min(1, s.skulduggery / 20 + Math.min(s.taints, 5) * 0.12), light: Math.min(1, s.grace / 25), haunt: s.disquiet / 10 };
+    p.classList.add('cond'); if (s.resilience / s.resilienceMax <= 0.25) p.classList.add('low');
+    Object.keys(v).forEach(function (k) { p.style.setProperty('--' + k, v[k].toFixed(3)); });
+    [['ghost', GHOST], ['veins', VEINS], ['cracks', '']].forEach(function (x) { var i = el('i', null, 'cx ' + x[0], f); i.innerHTML = x[1]; });     // fixed artwork, no user text
+    if (s.taints) { var t = el('div', null, 'taints', p); for (var i = 0; i < Math.min(s.taints, 10); i++) el('b', null, '', t); }
+    var w = S.condition(s); p.setAttribute('aria-label', c.name + ', ' + c.lineage.name + '. ' + w.resilience + ', ' + w.disquiet.toLowerCase() + ', ' + w.moral.toLowerCase() + (s.taints ? ', ' + s.taints + (s.taints > 1 ? ' Taints' : ' Taint') : '') + '.');
+    return p;
+  }
+  // The outcome reaction, without losing the condition underneath it.
+  function react(face, r, s) { AV.react(face, r); face.classList.add('cond'); if (s.resilience / s.resilienceMax <= 0.25) face.classList.add('low'); }
+  function meter(cls, val, max, label) { var m = document.querySelector('.meter.' + cls); m.querySelector('i').style.width = Math.min(100, val / max * 100) + '%'; m.querySelector('b').textContent = label; }
+  function ladder(box, rows) { box.textContent = ''; rows.forEach(function (r) { var d = el('div', null, 'ladder', box); el('span', r[0], '', d); el('b', r[1], '', d); }); }
+
+  function paint() {
+    var e = me(); $('welcome').hidden = !!e; $('hub').hidden = !e; if (!e) return;
+    var c = e.character, s = e.state, st = S.standing(s), w = S.condition(s), t = s.tongue && TG.find(s.tongue);
+    $('portrait').textContent = ''; $('portrait').appendChild(portrait(c, s));
+    $('name').textContent = c.name; $('line').textContent = c.lineage.name + (c.tribe ? ' · ' + c.tribe.name : '');
+    $('titles').textContent = [st.venerableLevel ? st.venerable : '', st.villainyLevel ? st.villainy : '', st.venerableStatus ? 'Venerable' : ''].filter(Boolean).join(' · ');
+    $('words').textContent = ''; [[w.resilience, 'resilience'], [w.disquiet, 'disquiet'], [w.moral, w.moral === 'Graced' ? 'grace' : w.moral === 'Untainted' ? 'tp' : 'skulduggery']].forEach(function (x) { el('span', x[0], '', $('words')).style.setProperty('--c', x[1] === 'resilience' && s.resilience * 2 <= s.resilienceMax ? (s.resilience * 4 <= s.resilienceMax ? RES.skulduggery[1] : '245, 158, 11') : RES[x[1]][1]); });
+    meter('res', s.resilience, s.resilienceMax, s.resilience + ' / ' + s.resilienceMax); meter('dis', s.disquiet, 10, s.disquiet + ' / 10'); meter('sku', s.skulduggery, 20, s.skulduggery + ' / 20'); meter('gra', s.grace, Math.max(25, s.grace), String(s.grace));
+    $('fate').textContent = s.fate; $('tp').textContent = ''; $('tp').setAttribute('role', 'img'); $('tp').setAttribute('aria-label', s.tp + ' of ' + s.tpMax); for (var i = 0; i < s.tpMax; i++) el('span', null, 'pip' + (i < s.tp ? ' on' : ''), $('tp'));
+
+    $('domainBtns').textContent = ''; CH.DOMAINS.forEach(function (n) {
+      var d = c.dc[n], b = el('button', null, 'domain-tile ' + d.mode + (n === domain ? ' active' : ''), $('domainBtns')); b.type = 'button'; b.id = 'domain-' + n; b.setAttribute('aria-pressed', String(n === domain));
+      el('span', cap(n), 'dn', b); el('span', d.value, 'dv', b); el('span', cap(d.mode), 'dm', b); b.addEventListener('click', function () { domain = n; SND.play('select'); paint(); $('domain-' + n).focus(); });
+    });
+    $('penalty').textContent = s.disquiet ? 'Disquiet takes ' + s.disquiet + ' from every roll.' : ''; $('pathSel').value = e.path; paintAction();
+
+    $('tongueCard').hidden = !t;
+    if (t) {
+      $('tongueInfo').textContent = t.name + ' · costs ' + t.tp + ' Tongue Power.' + (s.burnout ? ' Burned out until you rest.' : ''); $('speakBtn').disabled = s.tp < t.tp; $('speakBtn').textContent = s.tp < t.tp ? 'Too little Tongue Power' : 'Speak';
+      $('masterInfo').textContent = t.masterAbility.name + ': ' + t.masterAbility.text; $('masterBtn').disabled = s.masterUsed; $('masterBtn').textContent = s.masterUsed ? 'Used until you rest' : 'Use master ability';
+    }
+    var can = Math.min(s.skulduggery, s.grace); $('cleanseInfo').textContent = 'Each point of Grace clears 1 Skulduggery. Taints are permanent.' + (can ? ' You can clear ' + can + ' now.' : ''); $('cleanseBtn').disabled = !can; $('cleanseBtn').textContent = can ? 'Cleanse ' + can : 'Nothing to cleanse';
+    $('fateBtn').disabled = s.fate < 1; $('playLink').href = HEXDIE + '#' + CH.toFragment(c); $('undoBtn').disabled = !e.undo.length;
+
+    $('medals').textContent = ''; $('medals').setAttribute('role', 'img'); $('medals').setAttribute('aria-label', st.medals + (st.medals === 1 ? ' medal' : ' medals')); for (i = 0; i < Math.max(5, Math.min(st.medals, 25)); i++) el('i', null, i < st.medals ? 'won' : '', $('medals'));
+    $('featInfo').textContent = s.feats + (s.feats === 1 ? ' Feat, ' : ' Feats, ') + st.medals + (st.medals === 1 ? ' medal. ' : ' medals. ') + (5 - s.feats % 5) + ' more for the next medal.';
+    ladder($('light'), [['Standing', st.venerable], ['Virtues', st.virtues], ['Graces', st.graces], ['Grace earned in all', s.totalGrace]]);
+    ladder($('shadow'), [['Standing', st.villainy], ['Vices', st.vices], ['Twisted Taints', s.taints], ['Skulduggery in all', s.totalSkulduggery]]);
+    $('pouch').textContent = ''; Object.keys(s.pouch).forEach(function (k) { el('dt', nameOf(k), '', $('pouch')); el('dd', s.pouch[k] + (S.CAPS[k] ? ' / ' + S.CAPS[k] : ''), '', $('pouch')); });
+    $('log').textContent = ''; e.log.forEach(function (l) { var li = el('li', l.m, '', $('log')); var d = new Date(l.t); if (l.t && !isNaN(d)) li.insertBefore(el('time', d.toLocaleString()), li.firstChild); });
+    var ids = Object.keys(db.roster); $('rosterBox').hidden = ids.length < 2; $('roster').textContent = ''; ids.forEach(function (id) { var o = el('option', db.roster[id].character.name, '', $('roster')); o.value = id; }); $('roster').value = db.current;
+  }
+
+  // ---------------- actions ----------------
+  var WHEN = { triumph: 'On a Triumph', conflict: 'On a Conflict', disaster: 'On a Disaster', always: 'Always' }, WHO = { self: 'you', foe: 'your foe', allies: 'your allies' };
+  function amountText(a) { return String(a); }
+  function paintAction() {
+    var a = A.ACTIONS[+$('actSel').value], box = $('actInfo'); box.textContent = ''; if (!a) return;
+    a.effects.forEach(function (x) { var li = el('li', WHEN[x.when] + ', ' + WHO[x.target] + (x.target === 'foe' ? ' ' + (x.dir === 'gain' ? 'gains ' : 'loses ') : ' ' + x.dir + ' ') + amountText(x.amount) + ' ' + nameOf(x.resource) + (x.condition ? ' (' + cap(x.condition) + ' only)' : '') + '.', '', box); li.style.setProperty('--c', RES[x.resource][1]); });
+    if (a.note) el('li', a.note, 'note', box); if (!a.effects.length && !a.note) el('li', 'No lasting effect: the table decides what it does.', 'note', box);
+  }
+  function rollAmount(x) { var p = A.parseAmount(x.amount), n = p.n; if (p.faces) { n = 0; for (var i = 0; i < p.n; i++) n += H.randint(rng, p.faces); } return n; }
+  function check() {
+    var c = me().character, mod = parseInt($('modIn').value, 10) || 0;
+    return H.rollCheck(rng, { die: +$('dieSel').value, mod: mod - me().state.disquiet, dc: c.dc[domain].value });
+  }
+  function listChanges(before, after) {
+    var out = []; [['resilience'], ['disquiet'], ['skulduggery'], ['grace'], ['fate'], ['tp']].forEach(function (k) { var d = after[k[0]] - before[k[0]]; if (k[0] === 'skulduggery') d = after.totalSkulduggery - before.totalSkulduggery || d; if (d) out.push([k[0], (d > 0 ? '+' : '−') + Math.abs(d) + ' ' + nameOf(k[0])]); });
+    if (after.taints > before.taints) out.push(['skulduggery', 'A Twisted Taint settles on you']);
+    Object.keys(after.pouch).forEach(function (k) { var d = after.pouch[k] - before.pouch[k]; if (d) out.push([null, '+' + d + ' ' + nameOf(k)]); });
+    return out;
+  }
+  function showResult(title, r, before, after, outgoing, extra) {
+    var b = $('result'); b.textContent = ''; b.className = 'tier-' + r.tier + ' ' + (r.pass ? 'pass' : 'fail'); void b.offsetWidth; b.classList.add('reveal');
+    var face = portrait(me().character, after); b.appendChild(face); react(face, r, after);
+    el('h3', title + ': ' + r.tierName, '', b); el('p', (r.pass ? 'Passed' : 'Failed') + ' the ' + domain + ' check. ' + r.join.name + '.', '', b);
+    var strip = el('div', null, 'stat-strip', b), push = r.bolted ? -r.die : r.roll, mod = r.input.mod;
+    [['HEXAGRAM', r.cast, D.NAMES[r.cast], ''], ['D' + r.die, r.bolted ? 'BOLT' : r.roll, mod ? (mod > 0 ? '+' : '−') + Math.abs(mod) + ' modifier' : '', ''], ['TOTAL', r.mode === 'over' ? r.castAdj + push + mod : r.input.dc + push + mod, r.mode === 'over' ? 'need ≥ ' + r.input.dc : 'cast ≤ this', r.pass ? 'pass' : 'fail']].forEach(function (x) { var q = el('div', null, 'stat ' + x[3], strip); el('span', x[0], 'k', q); el('span', String(x[1]), 'v', q); if (x[2]) el('span', x[2], 's', q); });
+    if (r.pulled) el('p', 'The Ovine Pull dragged this check the other way.', 'jinx', b); if (extra) el('p', extra, 'jinx', b);
+    var ch = listChanges(before, after), ul = el('ul', null, 'fx', b); if (!ch.length) el('li', 'Nothing changes for you.', 'note', ul); ch.forEach(function (x) { var li = el('li', x[1], '', ul); if (x[0]) li.style.setProperty('--c', RES[x[0]][1]); });
+    if (outgoing && outgoing.length) { var p = el('div', null, 'tell', b); el('b', 'Tell the table', '', p); outgoing.forEach(function (o) { el('div', (o.target === 'foe' ? 'Your foe ' + (o.dir === 'gain' ? 'gains ' : 'loses ') : 'Your allies ' + o.dir + ' ') + o.amount + ' ' + nameOf(o.resource) + '.', '', p); }); }
+    if (r.pass && r.tier === 'T') { var f = el('button', 'Record this as a Legendary Feat', 'gold gap', b); f.type = 'button'; f.addEventListener('click', function () { f.remove(); feat(); }); }
+    SND.play(SND.forRoll(r)); window.AuldEweHaptic(r.tier === 'T' ? [60, 40, 140] : r.tier === 'D' ? [220] : [90]); if (b.scrollIntoView) b.scrollIntoView({ block: 'start' });
+  }
+  var summary = function (before, after) { var c = listChanges(before, after).map(function (x) { return x[1]; }); return c.length ? ' ' + c.join(', ') + '.' : ''; };
+
+  function act() {
+    var e = me(), a = A.ACTIONS[+$('actSel').value], before = e.state, r = check();
+    var o = S.perform(before, a.effects, r.tier, e.path, rollAmount); if (o.error) { notice(a.name + ' was not performed: ' + o.error + '.'); return; }
+    var after = S.settle(o.state, r, r.input.dc, D.PRIZES[r.cast]).state; notice('');
+    commit(after, a.name + ': ' + r.tierName + ', ' + (r.pass ? 'passed' : 'failed') + '.' + summary(before, after)); showResult(a.name, r, before, after, o.outgoing, o.broken ? 'Your Resilience is broken.' : '');
+  }
+  function speak() {
+    var e = me(), t = TG.find(e.state.tongue), before = e.state, s = S.speak(before, t.tp); if (s.error) { notice(s.error + '.'); return; }
+    var r = check(), after = S.settle(S.afterSpeaking(s, r.tier), r, r.input.dc, D.PRIZES[r.cast]).state; notice('');
+    commit(after, 'Spoke the ' + t.name + ': ' + r.tierName + ', ' + (r.pass ? 'passed' : 'failed') + '.' + summary(before, after)); showResult(t.name, r, before, after, null, r.tier === 'D' ? 'Your Tongue burns out until you rest.' : '');
+  }
+  function feat() { var s = S.awardFeat(me().state), m = S.standing(s).medals > S.standing(me().state).medals; commit(s, m ? 'A Legendary Feat, and a new medal.' : 'A Legendary Feat is recorded.'); SND.play('legendary'); }
+  function tab(name) { ['act', 'rest', 'table', 'honours'].forEach(function (n) { var on = n === name; $('pane-' + n).hidden = !on; $('tab-' + n).classList.toggle('active', on); $('tab-' + n).setAttribute('aria-selected', String(on)); }); }
+
+  function wire() {
+    SND.only(SND.NAMES.filter(function (n) { return ['forge', 'override', 'shake', 'charged'].indexOf(n) < 0; })); SND.button($('soundBtn'));
+    [['head', 'Head combat'], ['melee', 'Melee'], ['armed', 'Armed']].forEach(function (p) { [['offense', 'attack'], ['defense', 'defend']].forEach(function (q) { var g = document.createElement('optgroup'); g.label = p[1] + ', ' + q[1]; A.ACTIONS.forEach(function (a, i) { if (a.phase === p[0] && a.side === q[0]) { var o = el('option', a.name, '', g); o.value = i; } }); $('actSel').appendChild(g); }); });
+    var on = function (id, ev, f) { $(id).addEventListener(ev, f); };
+    on('fileIn', 'change', function () { readFile(this); }); on('fileIn2', 'change', function () { readFile(this); });
+    on('sampleBtn', 'click', function () { var s = SAMPLE(); if (s) bring(s); });
+    on('actSel', 'change', paintAction); on('pathSel', 'change', function () { me().path = this.value; save(); }); on('actBtn', 'click', act); on('speakBtn', 'click', speak);
+    on('masterBtn', 'click', function () { var s = S.useMaster(me().state), t = TG.find(me().state.tongue); if (s.error) { notice(s.error + '.'); return; } commit(s, t.masterAbility.name + ' is used: ' + t.masterAbility.text); SND.play('oraclize'); });
+    on('restBtn', 'click', function () { commit(S.longRest(me().state), 'A long rest.'); SND.play('scene'); }); on('cleanseBtn', 'click', function () { var r = S.cleanse(me().state, 9999); commit(r.state, 'Atoned: ' + r.cleansed + ' Skulduggery cleansed with Grace.'); SND.play('fate'); });
+    on('gmBtn', 'click', function () {
+      var n = parseInt($('gmAmt').value, 10), res = $('gmRes').value, dir = $('gmDir').value; if (!(n >= 1 && n <= 200)) { notice('Enter an amount from 1 to 200.'); return; } notice('');
+      var before = me().state, after = S.inflict(before, res, dir, n); commit(after, (dir === 'gain' ? 'Gained ' : 'Lost ') + n + ' ' + nameOf(res) + '.' + (after.taints > before.taints ? ' A Twisted Taint settles.' : '') + (after.resilience === 0 && before.resilience > 0 ? ' Resilience is broken.' : ''));
+      var bad = (res === 'disquiet' || res === 'skulduggery') === (dir === 'gain'), face = $('portrait').firstChild;
+      react(face, { tier: bad ? 'D' : 'T' }, after); setTimeout(function () { if ($('portrait').firstChild === face && me()) { $('portrait').textContent = ''; $('portrait').appendChild(portrait(me().character, me().state)); } }, 900);      // the blow passes; the condition stays
+      SND.play(bad ? 'disaster' : 'fate'); window.scrollTo(0, 0);
+    });
+    on('fateBtn', 'click', function () { var b = me().state, s = S.spendFate(b, 1); if (s.error) { notice(s.error + '.'); return; } commit(s, 'Spent a Fate Point.' + (s.totalSkulduggery > b.totalSkulduggery ? ' It cost 1 Skulduggery.' : '')); SND.play('fate'); });
+    on('featBtn', 'click', feat); on('undoBtn', 'click', function () { var e = me(); if (!e.undo.length) return; e.state = e.undo.pop(); e.log.unshift({ t: Date.now(), m: 'Undid the last change.' }); $('result').textContent = ''; $('result').className = ''; save(); paint(); });
+    on('roster', 'change', function () { db.current = this.value; $('result').textContent = ''; $('result').className = ''; save(); paint(); window.scrollTo(0, 0); });
+    on('removeBtn', 'click', function () { var c = me().character; if (!confirm('Remove ' + c.name + ' and their record from this browser? Save a backup first if you may want them again.')) return; delete db.roster[db.current]; db.current = Object.keys(db.roster)[0] || null; $('result').textContent = ''; save(); tab('act'); paint(); window.scrollTo(0, 0); });
+    on('backupBtn', 'click', function () {
+      var e = me(), o = { schema: 'auld-ewe.sentient', version: 1, savedAt: new Date().toISOString(), character: e.character, state: e.state, log: e.log, path: e.path };
+      var a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o, null, 2)], { type: 'application/json' })); a.download = 'sentient-' + e.character.name.replace(/[^A-Za-z0-9_-]+/g, '_') + '.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    });
+    ['act', 'rest', 'table', 'honours'].forEach(function (n) { on('tab-' + n, 'click', function () { SND.play('select'); tab(n); }); });
+  }
+  var SAMPLE = function () { return window.HubSample ? JSON.parse(JSON.stringify(window.HubSample)) : null; };
+
+  wire(); load();
+  // A Character can arrive from the Forge in the address (never sent to a server). It is cleared afterwards so a refresh does not load it again.
+  var sent = CH.fromFragment(location.hash); if (sent) { bring(sent); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+  if (me()) $('dieSel').value = String(me().character.dieTier); paint();
+})();
