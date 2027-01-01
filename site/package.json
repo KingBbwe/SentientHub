@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "Static documentation site for SentientHub (built for Render)",
-  "scripts": { "build": "node build.js" },
+  "scripts": { "build": "node build.js && node make-sw.js dist" },
   "dependencies": { "marked": "^12.0.2" },
   "license": "MIT"
 }
