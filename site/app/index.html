@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SentientHub · The Chronicles of Auld Ewe</title>
+  <meta name="theme-color" content="#0b0d1a">
+  <link rel="preload" href="assets/fonts/orbitron-latin-900-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <nav><ul>
+    <li><strong>SentientHub</strong></li>
+    <li class="nav-right"><button id="soundBtn" type="button"></button><a id="howToPlayBtn" href="overview.html">Docs</a></li>
+  </ul></nav>
+
+  <main class="container">
+    <p id="notice" role="alert"></p>
+
+    <section id="welcome">
+      <div class="title-block"><h1>SentientHub</h1><h2>The living record</h2></div>
+      <p class="lead">Your Sentient's portrait, wounds, sins and honours, kept as you play.</p>
+      <div class="card">
+        <p class="card-title">Bring your Sentient</p>
+        <label for="fileIn">Character or backup file (.json)</label>
+        <input type="file" id="fileIn" accept="application/json,.json">
+        <p class="or">No Sentient yet?</p>
+        <a class="btn" id="forgeLink" href="https://identify-eweself.onrender.com/">Forge one</a>
+        <button id="sampleBtn" class="quiet" type="button">Look around with a sample</button>
+      </div>
+      <p class="fine">Everything stays in this browser. Nothing is sent anywhere, and no FUDDY moves.</p>
+    </section>
+
+    <section id="hub" hidden>
+      <div id="record">
+        <div id="portrait"></div>
+        <h1 id="name"></h1>
+        <p id="line"></p>
+        <p id="titles"></p>
+        <div id="words"></div>
+      </div>
+
+      <div class="card" id="meters">
+        <div class="meter res"><span class="ml">Resilience</span><div class="mb"><i></i></div><b></b></div>
+        <div class="meter dis"><span class="ml">Disquiet</span><div class="mb"><i></i></div><b></b></div>
+        <div class="meter sku"><span class="ml">Skulduggery</span><div class="mb"><i></i></div><b></b></div>
+        <div class="meter gra"><span class="ml">Grace</span><div class="mb"><i></i></div><b></b></div>
+        <div class="pools"><div><span class="ml">Fate Points</span><b id="fate"></b></div><div><span class="ml">Tongue Power</span><div id="tp" class="pips"></div></div></div>
+      </div>
+
+      <div class="mode-group" id="tabs" role="tablist">
+        <button class="mode-button active" role="tab" id="tab-act" aria-controls="pane-act" aria-selected="true">Act</button>
+        <button class="mode-button" role="tab" id="tab-rest" aria-controls="pane-rest" aria-selected="false">Rest</button>
+        <button class="mode-button" role="tab" id="tab-table" aria-controls="pane-table" aria-selected="false">Table</button>
+        <button class="mode-button" role="tab" id="tab-honours" aria-controls="pane-honours" aria-selected="false">Honours</button>
+      </div>
+
+      <div class="pane" id="pane-act" role="tabpanel" aria-labelledby="tab-act">
+        <div class="card">
+          <p class="card-title">The check</p>
+          <div id="domainBtns"></div>
+          <div class="field-row gap">
+            <div><label for="dieSel">Die</label><select id="dieSel"><option value="6">d6</option><option value="8">d8</option><option value="12">d12</option><option value="20">d20</option></select></div>
+            <div><label for="modIn">Modifier</label><input id="modIn" type="number" value="0" min="-20" max="20" inputmode="numeric"></div>
+          </div>
+          <small id="penalty"></small>
+        </div>
+        <div class="card">
+          <p class="card-title">Take an action</p>
+          <div class="input-group"><label for="actSel">Action</label><select id="actSel"></select></div>
+          <div class="input-group"><label for="pathSel">Magic path</label><select id="pathSel"><option value="none">Neither</option><option value="ganga">Ganga</option><option value="doshi">Doshi</option></select></div>
+          <ul id="actInfo" class="fx"></ul>
+          <button id="actBtn" type="button">Perform</button>
+        </div>
+        <div class="card" id="tongueCard">
+          <p class="card-title">Your Tongue</p>
+          <p id="tongueInfo"></p>
+          <button id="speakBtn" type="button" class="teal">Speak</button>
+          <p id="masterInfo"></p>
+          <button id="masterBtn" type="button" class="quiet">Use master ability</button>
+        </div>
+        <div id="result" aria-live="polite"></div>
+      </div>
+
+      <div class="pane" id="pane-rest" role="tabpanel" aria-labelledby="tab-rest" hidden>
+        <div class="card">
+          <p class="card-title">Long rest</p>
+          <p>Restores Resilience and Tongue Power, settles Disquiet, and readies your master ability. Skulduggery and Taints remain.</p>
+          <button id="restBtn" type="button" class="teal">Lie down to rest</button>
+        </div>
+        <div class="card">
+          <p class="card-title">Atone</p>
+          <p id="cleanseInfo"></p>
+          <button id="cleanseBtn" type="button">Cleanse</button>
+        </div>
+      </div>
+
+      <div class="pane" id="pane-table" role="tabpanel" aria-labelledby="tab-table" hidden>
+        <div class="card">
+          <p class="card-title">Something happened to you</p>
+          <p>For a foe's action, or the Game Master's word.</p>
+          <div class="field-row">
+            <div><label for="gmDir">Change</label><select id="gmDir"><option value="lose">Lose</option><option value="gain">Gain</option></select></div>
+            <div><label for="gmAmt">Amount</label><input id="gmAmt" type="number" value="1" min="1" max="200" inputmode="numeric"></div>
+          </div>
+          <div class="input-group gap"><label for="gmRes">Of</label><select id="gmRes"><option value="resilience">Resilience</option><option value="disquiet">Disquiet</option><option value="skulduggery">Skulduggery</option><option value="grace">Grace</option><option value="fate">Fate Points</option><option value="tp">Tongue Power</option></select></div>
+          <button id="gmBtn" type="button">Apply</button>
+        </div>
+        <div class="card">
+          <p class="card-title">Fate</p>
+          <p>Spend a Fate Point at the table. Every second point spent adds 1 Skulduggery.</p>
+          <button id="fateBtn" type="button">Spend 1 Fate Point</button>
+        </div>
+        <div class="card">
+          <p class="card-title">Your file</p>
+          <button id="backupBtn" type="button" class="teal">Save a backup</button>
+          <a class="btn quiet" id="playLink" target="_blank" rel="noopener">Open in Hex &amp; Die</a>
+          <label for="fileIn2">Load another Sentient or a backup</label>
+          <input type="file" id="fileIn2" accept="application/json,.json">
+          <div id="rosterBox" class="gap"><label for="roster">Switch Sentient</label><select id="roster"></select></div>
+          <button id="removeBtn" type="button" class="danger gap">Remove this Sentient</button>
+        </div>
+      </div>
+
+      <div class="pane" id="pane-honours" role="tabpanel" aria-labelledby="tab-honours" hidden>
+        <div class="card">
+          <p class="card-title">Legendary Feats</p>
+          <div id="medals"></div>
+          <p id="featInfo"></p>
+          <button id="featBtn" type="button" class="gold">Record a Legendary Feat</button>
+        </div>
+        <div class="card"><p class="card-title">Path of light</p><div id="light"></div></div>
+        <div class="card"><p class="card-title">Path of shadow</p><div id="shadow"></div></div>
+        <div class="card"><p class="card-title">Pouch</p><dl id="pouch"></dl></div>
+      </div>
+
+      <details class="chat-manager-details" id="logBox"><summary>Chronicle</summary><ol id="log"></ol></details>
+      <button id="undoBtn" type="button" class="quiet gap">Undo last change</button>
+    </section>
+  </main>
+
+  <script src="engine/hexdie.js"></script>
+  <script src="engine/allocation.js"></script>
+  <script src="engine/skills.js"></script>
+  <script src="engine/character.js"></script>
+  <script src="engine/actions.js"></script>
+  <script src="engine/tongues.js"></script>
+  <script src="engine/hubdata.js"></script>
+  <script src="engine/hubstate.js"></script>
+  <script src="engine/haptics.js"></script>
+  <script src="engine/sound.js"></script>
+  <script src="engine/avatars.js"></script>
+  <script src="engine/sample.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
