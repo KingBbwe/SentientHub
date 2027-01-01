@@ -68,6 +68,6 @@ Run everything with `tools/mo-check/test-all.sh` (needs `npm i motoko` and `./fe
 - Fate Point cap of 5 (RULES_CANON) is not enforced in code: rule or table convention? (Vertical slice shows FP 3 -> 8.)
 - FUDDY ledger facts unverified: run `icrc1_metadata` on `oeogn-qaaaa-aaaam-acoyq-cai` from the Ubuntu VM.
 - Canister not yet run under `dfx` (raw_rand, canister_status, upgrades, Candid round-trips).
-- Revoke the Telegram token at BotFather (production-phase priority 1).
+<!-- not-on-site -->- Revoke the Telegram token at BotFather (production-phase priority 1).<!-- /not-on-site -->
 - Hex-Die default branch must be set to `Cyber-with-ROnRU-Revised` in GitHub Settings.
 - Review hexagram 60's narrative and the 76 assigned skill-attribute links plus the 21 new codex skills.

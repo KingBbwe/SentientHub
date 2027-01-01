@@ -16,13 +16,15 @@ Documentation only. It states what is real, what is mocked, what a mainnet launc
 | FUDDY mainnet canister facts (fee, decimals, cycles) | **UNVERIFIED.** Not reachable from the sandbox. | Needs `icrc1_metadata` from your VM. |
 | Canister under `dfx` | **Not run.** Upgrade persistence, Candid round-trips untested. | No replica available. |
 | Front-end to canister hand-off | **Not built.** Character moves as a JSON file. | Vertical slice. |
-| Telegram token | Externalised from the repo but **still live and in public git history** until revoked. | See checklist. |
+<!-- not-on-site -->| Telegram token | Externalised from the repo but **still live and in public git history** until revoked. | See checklist. |<!-- /not-on-site -->
 
 ## 2. Mainnet checklist (nothing here is done)
 
+<!-- not-on-site -->
 Security first
 1. Revoke the Telegram bot token at BotFather (production-phase priority 1) and rotate anything else that was ever committed. Confirm with the commander whether the committed `SECRET_KEY` is live; do not test it.
 2. Decide history handling for the leaked values (the history is public).
+<!-- /not-on-site -->
 
 Platform
 3. Run the system under a local replica: `dfx start`, deploy the Hub, exercise `register`, `submitCheck` and the bank functions. Fix what breaks.
