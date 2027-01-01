@@ -18,7 +18,10 @@ fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive:
 for (const p of pages) {
   const f = path.join(root, p.file);
   if (!fs.existsSync(f)) { console.warn('skip (missing): ' + p.file); continue; }
-  let html = marked.parse(fs.readFileSync(f, 'utf8'));
+  // Security notes stay in the repo docs but are left off the public website.
+  const md = fs.readFileSync(f, 'utf8').replace(/<!-- not-on-site -->[\s\S]*?<!-- \/not-on-site -->\n?/g, '');
+  if (/BotFather|SECRET_KEY|leaked/i.test(md)) throw new Error(p.file + ': security note would be published; wrap it in not-on-site markers');
+  let html = marked.parse(md);
   html = html.replace(/href="(?:\.\/)?(?:docs\/)?([A-Za-z_]+)\.md"/g, (m, n) => { const q = pages.find(x => x.file.endsWith('/' + n + '.md') || x.file === n + '.md'); return q ? `href="${q.slug}.html"` : m; });
   fs.writeFileSync(path.join(out, p.slug + '.html'), shell(p, html));
   console.log('built ' + p.slug + '.html');
