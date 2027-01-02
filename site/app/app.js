@@ -1,7 +1,7 @@
 /* SentientHub app: the screen around hubstate.js. All text is set with textContent, never as HTML, because character files come from anywhere. */
 (function () {
   'use strict';
-  var S = window.HubState, H = window.HexDie, CH = window.AuldEweCharacter, A = window.AuldEweActions, TG = window.AuldEweTongues, AV = window.AuldEweAvatar, D = window.HubData, SND = window.AuldEweSound;
+  var S = window.HubState, H = window.HexDie, CH = window.AuldEweCharacter, A = window.AuldEweActions, TG = window.AuldEweTongues, AV = window.AuldEweAvatar, D = window.HubData, SND = window.AuldEweSound, AX = window.AuldEweAetherix;
   var KEY = 'sentientHub.v1', UNDO = 12, LOG = 60, HEXDIE = 'https://hex-die.onrender.com/';
   var $ = function (id) { return document.getElementById(id); };
   var db = { current: null, roster: {} }, domain = 'physical';
@@ -98,8 +98,44 @@
     ladder($('light'), [['Standing', st.venerable], ['Virtues', st.virtues], ['Graces', st.graces], ['Grace earned in all', s.totalGrace]]);
     ladder($('shadow'), [['Standing', st.villainy], ['Vices', st.vices], ['Twisted Taints', s.taints], ['Skulduggery in all', s.totalSkulduggery]]);
     $('pouch').textContent = ''; Object.keys(s.pouch).forEach(function (k) { el('dt', nameOf(k), '', $('pouch')); el('dd', s.pouch[k] + (S.CAPS[k] ? ' / ' + S.CAPS[k] : ''), '', $('pouch')); });
+    paintTech();
     $('log').textContent = ''; e.log.forEach(function (l) { var li = el('li', l.m, '', $('log')); var d = new Date(l.t); if (l.t && !isNaN(d)) li.insertBefore(el('time', d.toLocaleString()), li.firstChild); });
     var ids = Object.keys(db.roster); $('rosterBox').hidden = ids.length < 2; $('roster').textContent = ''; ids.forEach(function (id) { var o = el('option', db.roster[id].character.name, '', $('roster')); o.value = id; }); $('roster').value = db.current;
+  }
+
+  // ---------------- technology: aetherix, devices and the Crystal Bank ----------------
+  var axFor = null;
+  function paintTech() {
+    var e = me(), s = e.state, dc = e.character.dc.spiritual.value, b = AX.band(dc), ok = AX.canWork(e.path), P = s.pouch;
+    $('axForm').hidden = !ok; $('axInfo').textContent = ok ? 'Your Spiritual DC of ' + dc + ' attunes you to hexagrams ' + b.from + ' to ' + b.to + '. Work a slab with a Spiritual check.' : (e.path === 'ganga' ? 'Gangas' : 'Doshis') + ' do not work with aetherix. They draw on the Aetherium directly.';
+    if (axFor !== e.character.id + dc) { axFor = e.character.id + dc; $('axSlab').textContent = ''; AX.slabs(dc).forEach(function (h) { var o = el('option', h + ' · ' + AX.FREQ[h], '', $('axSlab')); o.value = h; }); $('axSlab').value = String(dc); }
+    var box = $('devices'), own = S.devices(s).map(AX.device).filter(Boolean); box.textContent = ''; if (!own.length) el('p', 'None yet.', 'fine-left', box);
+    own.forEach(function (d) {
+      var r = el('div', null, 'device', box), t = el('div', null, '', r); el('b', d.name, '', t); el('span', d.purpose, '', t); var u = el('button', 'Power it: ' + d.use + ' Type ' + d.type, 'teal', r); u.type = 'button'; u.disabled = P['type' + d.type] < d.use; u.setAttribute('aria-label', 'Power the ' + d.name + ' for ' + d.use + ' Type ' + d.type + ' crystals');
+      u.addEventListener('click', function () { var n = S.power(me().state, d); if (n.error) { notice(n.error + '.'); return; } commit(n, 'Powered the ' + d.name + ' for one ' + d.per + '. −' + d.use + ' Type ' + d.type + ' crystals.'); SND.play('fate'); });
+    });
+    paintDevice();
+    $('bank').textContent = ''; [1, 2, 3, 4].forEach(function (k) {
+      var n = S.deposit(s, k, AX.RATES[k]), r = el('div', null, 'device', $('bank')), t = el('div', null, '', r); el('b', 'Type ' + k + ': ' + P['type' + k], '', t); el('span', AX.RATES[k] + ' for 1 Fuddy', '', t);
+      var u = el('button', n.error ? 'Deposit' : 'Deposit for ' + (n.pouch.inGameFuddy - P.inGameFuddy), 'gold', r); u.type = 'button'; u.disabled = !!n.error; u.setAttribute('aria-label', 'Deposit Type ' + k + ' crystals');
+      u.addEventListener('click', function () { var was = me().state, now = S.deposit(was, k, AX.RATES[k]); if (now.error) return; commit(now, 'Deposited ' + (was.pouch['type' + k] - now.pouch['type' + k]) + ' Type ' + k + ' crystals for ' + (now.pouch.inGameFuddy - was.pouch.inGameFuddy) + ' in-game Fuddy.'); SND.play('fate'); });
+    });
+    el('p', 'In-game Fuddy: ' + P.inGameFuddy + ' / ' + S.CAPS.inGameFuddy, '', $('bank'));
+  }
+  function paintDevice() {
+    var d = AX.device($('devSel').value), s = me().state, P = s.pouch, f = AX.fuddyPrice(d), own = S.devices(s).indexOf(d.name) >= 0;
+    $('devText').textContent = d.text; ladder($('devCost'), [['Made for', d.purpose], ['To acquire', d.acquire + ' ' + d.crystal + ' (Type ' + d.type + ')'], ['To power', d.use + ' per ' + d.per], ['You hold', P['type' + d.type] + ' Type ' + d.type]]);
+    $('devCrystals').hidden = d.acquire > S.CAPS['type' + d.type]; $('devCrystals').textContent = own ? 'Already yours' : 'Pay ' + d.acquire + ' crystals'; $('devCrystals').disabled = own || P['type' + d.type] < d.acquire;
+    $('devFuddy').hidden = own && !$('devCrystals').hidden; $('devFuddy').textContent = own ? 'Already yours' : 'Pay ' + f + ' in-game Fuddy'; $('devFuddy').disabled = own || P.inGameFuddy < f;
+  }
+  function acquire(pay) {
+    var d = AX.device($('devSel').value), f = AX.fuddyPrice(d), s = S.acquire(me().state, d, f, pay); if (s.error) { notice(s.error + '.'); return; }
+    commit(s, 'Acquired the ' + d.name + ' for ' + (pay === 'fuddy' ? f + ' in-game Fuddy.' : d.acquire + ' Type ' + d.type + ' crystals.')); SND.play('legendary');
+  }
+  function workAetherix() {
+    var e = me(), before = e.state; if (!AX.canWork(e.path)) return; domain = 'spiritual';
+    var slab = +$('axSlab').value, work = $('axWork').value, r = check(), after = S.settle(before, r, r.input.dc, D.PRIZES[r.cast]).state, name = AX.WORKS.filter(function (w) { return w.id === work; })[0].name; notice('');
+    commit(after, 'Aetherix, ' + name.toLowerCase() + ': ' + r.tierName + ', ' + (r.pass ? 'passed' : 'failed') + '.' + summary(before, after)); showResult(name, r, before, after, null, AX.tell(work, slab, r.pass, r.tier), 'pane-tech');
   }
 
   // ---------------- actions ----------------
@@ -121,8 +157,8 @@
     Object.keys(after.pouch).forEach(function (k) { var d = after.pouch[k] - before.pouch[k]; if (d) out.push([null, '+' + d + ' ' + nameOf(k)]); });
     return out;
   }
-  function showResult(title, r, before, after, outgoing, extra) {
-    var b = $('result'); b.textContent = ''; b.className = 'tier-' + r.tier + ' ' + (r.pass ? 'pass' : 'fail'); void b.offsetWidth; b.classList.add('reveal');
+  function showResult(title, r, before, after, outgoing, extra, pane) {
+    var b = $('result'); $(pane || 'pane-act').appendChild(b); b.textContent = ''; b.className = 'tier-' + r.tier + ' ' + (r.pass ? 'pass' : 'fail'); void b.offsetWidth; b.classList.add('reveal');
     var face = portrait(me().character, after); b.appendChild(face); react(face, r, after);
     el('h3', title + ': ' + r.tierName, '', b); el('p', (r.pass ? 'Passed' : 'Failed') + ' the ' + domain + ' check. ' + r.join.name + '.', '', b);
     var strip = el('div', null, 'stat-strip', b), push = r.bolted ? -r.die : r.roll, mod = r.input.mod;
@@ -147,7 +183,7 @@
     commit(after, 'Spoke the ' + t.name + ': ' + r.tierName + ', ' + (r.pass ? 'passed' : 'failed') + '.' + summary(before, after)); showResult(t.name, r, before, after, null, r.tier === 'D' ? 'Your Tongue burns out until you rest.' : '');
   }
   function feat() { var s = S.awardFeat(me().state), m = S.standing(s).medals > S.standing(me().state).medals; commit(s, m ? 'A Legendary Feat, and a new medal.' : 'A Legendary Feat is recorded.'); SND.play('legendary'); }
-  function tab(name) { ['act', 'rest', 'table', 'honours'].forEach(function (n) { var on = n === name; $('pane-' + n).hidden = !on; $('tab-' + n).classList.toggle('active', on); $('tab-' + n).setAttribute('aria-selected', String(on)); }); }
+  function tab(name) { ['act', 'rest', 'tech', 'table', 'honours'].forEach(function (n) { var on = n === name; $('pane-' + n).hidden = !on; $('tab-' + n).classList.toggle('active', on); $('tab-' + n).setAttribute('aria-selected', String(on)); }); }
 
   function wire() {
     SND.only(SND.NAMES.filter(function (n) { return ['forge', 'override', 'shake', 'charged'].indexOf(n) < 0; })); SND.button($('soundBtn'));
@@ -155,7 +191,7 @@
     var on = function (id, ev, f) { $(id).addEventListener(ev, f); };
     on('fileIn', 'change', function () { readFile(this); }); on('fileIn2', 'change', function () { readFile(this); });
     on('sampleBtn', 'click', function () { var s = SAMPLE(); if (s) bring(s); });
-    on('actSel', 'change', paintAction); on('pathSel', 'change', function () { me().path = this.value; save(); }); on('actBtn', 'click', act); on('speakBtn', 'click', speak);
+    on('actSel', 'change', paintAction); on('pathSel', 'change', function () { me().path = this.value; save(); paintTech(); }); on('actBtn', 'click', act); on('speakBtn', 'click', speak);
     on('masterBtn', 'click', function () { var s = S.useMaster(me().state), t = TG.find(me().state.tongue); if (s.error) { notice(s.error + '.'); return; } commit(s, t.masterAbility.name + ' is used: ' + t.masterAbility.text); SND.play('oraclize'); });
     on('restBtn', 'click', function () { commit(S.longRest(me().state), 'A long rest.'); SND.play('scene'); }); on('cleanseBtn', 'click', function () { var r = S.cleanse(me().state, 9999); commit(r.state, 'Atoned: ' + r.cleansed + ' Skulduggery cleansed with Grace.'); SND.play('fate'); });
     on('gmBtn', 'click', function () {
@@ -173,7 +209,10 @@
       var e = me(), o = { schema: 'auld-ewe.sentient', version: 1, savedAt: new Date().toISOString(), character: e.character, state: e.state, log: e.log, path: e.path };
       var a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(o, null, 2)], { type: 'application/json' })); a.download = 'sentient-' + e.character.name.replace(/[^A-Za-z0-9_-]+/g, '_') + '.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
     });
-    ['act', 'rest', 'table', 'honours'].forEach(function (n) { on('tab-' + n, 'click', function () { SND.play('select'); tab(n); }); });
+    AX.WORKS.forEach(function (w) { var o = el('option', w.name, '', $('axWork')); o.value = w.id; });
+    var kinds = {}; AX.DEVICES.forEach(function (d) { if (!kinds[d.kind]) { kinds[d.kind] = el('optgroup', null, '', $('devSel')); kinds[d.kind].label = d.kind; } var o = el('option', d.name + ' · ' + d.purpose, '', kinds[d.kind]); o.value = d.name; });
+    on('axBtn', 'click', workAetherix); on('devSel', 'change', paintDevice); on('devCrystals', 'click', function () { acquire('crystals'); }); on('devFuddy', 'click', function () { acquire('fuddy'); });
+    ['act', 'rest', 'tech', 'table', 'honours'].forEach(function (n) { on('tab-' + n, 'click', function () { SND.play('select'); tab(n); }); });
   }
   var SAMPLE = function () { return window.HubSample ? JSON.parse(JSON.stringify(window.HubSample)) : null; };
 
