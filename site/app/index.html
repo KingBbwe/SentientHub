@@ -95,6 +95,7 @@
           <p id="cleanseInfo"></p>
           <button id="cleanseBtn" type="button">Cleanse</button>
         </div>
+        <div class="card" id="paleCard" hidden><p class="card-title">The pale one</p><div id="pale"></div></div>
       </div>
 
       <div class="pane" id="pane-tech" role="tabpanel" aria-labelledby="tab-tech" hidden>
@@ -143,6 +144,11 @@
           <button id="fateBtn" type="button">Spend 1 Fate Point</button>
         </div>
         <div class="card">
+          <p class="card-title">The Guardian Below</p>
+          <p>Go down to Kuruzoga's vaults for a crystal. You go as you are now: wounds, Disquiet and Fate Points.</p>
+          <a class="btn" id="belowLink">Begin the descent</a>
+        </div>
+        <div class="card">
           <p class="card-title">Your file</p>
           <button id="backupBtn" type="button" class="teal">Save a backup</button>
           <a class="btn quiet" id="playLink" target="_blank" rel="noopener">Open in Hex &amp; Die</a>
@@ -160,6 +166,7 @@
           <p id="featInfo"></p>
           <button id="featBtn" type="button" class="gold">Record a Legendary Feat</button>
         </div>
+        <div class="card" id="keepsCard" hidden><p class="card-title">From below</p><div id="keeps"></div></div>
         <div class="card"><p class="card-title">Path of light</p><div id="light"></div></div>
         <div class="card"><p class="card-title">Path of shadow</p><div id="shadow"></div></div>
         <div class="card"><p class="card-title">Pouch</p><dl id="pouch"></dl></div>
@@ -179,6 +186,7 @@
   <script src="engine/hubdata.js"></script>
   <script src="engine/hubstate.js"></script>
   <script src="engine/aetherix.js"></script>
+  <script src="engine/guardian.js"></script>
   <script src="engine/haptics.js"></script>
   <script src="engine/sound.js"></script>
   <script src="engine/avatars.js"></script>

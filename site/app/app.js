@@ -1,7 +1,7 @@
 /* SentientHub app: the screen around hubstate.js. All text is set with textContent, never as HTML, because character files come from anywhere. */
 (function () {
   'use strict';
-  var S = window.HubState, H = window.HexDie, CH = window.AuldEweCharacter, A = window.AuldEweActions, TG = window.AuldEweTongues, AV = window.AuldEweAvatar, D = window.HubData, SND = window.AuldEweSound, AX = window.AuldEweAetherix;
+  var S = window.HubState, H = window.HexDie, CH = window.AuldEweCharacter, A = window.AuldEweActions, TG = window.AuldEweTongues, AV = window.AuldEweAvatar, D = window.HubData, SND = window.AuldEweSound, AX = window.AuldEweAetherix, G = window.AuldEweGuardian;
   var KEY = 'sentientHub.v1', UNDO = 12, LOG = 60, HEXDIE = 'https://hex-die.onrender.com/';
   var $ = function (id) { return document.getElementById(id); };
   var db = { current: null, roster: {} }, domain = 'physical';
@@ -98,7 +98,7 @@
     ladder($('light'), [['Standing', st.venerable], ['Virtues', st.virtues], ['Graces', st.graces], ['Grace earned in all', s.totalGrace]]);
     ladder($('shadow'), [['Standing', st.villainy], ['Vices', st.vices], ['Twisted Taints', s.taints], ['Skulduggery in all', s.totalSkulduggery]]);
     $('pouch').textContent = ''; Object.keys(s.pouch).forEach(function (k) { el('dt', nameOf(k), '', $('pouch')); el('dd', s.pouch[k] + (S.CAPS[k] ? ' / ' + S.CAPS[k] : ''), '', $('pouch')); });
-    paintTech();
+    paintTech(); paintKeeps(); $('belowLink').href = HEXDIE + 'kuruzoga.html#' + CH.toFragment(c) + '&state=' + [Math.max(1, s.resilience), s.disquiet, s.fate].join('.');
     $('log').textContent = ''; e.log.forEach(function (l) { var li = el('li', l.m, '', $('log')); var d = new Date(l.t); if (l.t && !isNaN(d)) li.insertBefore(el('time', d.toLocaleString()), li.firstChild); });
     var ids = Object.keys(db.roster); $('rosterBox').hidden = ids.length < 2; $('roster').textContent = ''; ids.forEach(function (id) { var o = el('option', db.roster[id].character.name, '', $('roster')); o.value = id; }); $('roster').value = db.current;
   }
@@ -138,6 +138,79 @@
     commit(after, 'Aetherix, ' + name.toLowerCase() + ': ' + r.tierName + ', ' + (r.pass ? 'passed' : 'failed') + '.' + summary(before, after)); showResult(name, r, before, after, null, AX.tell(work, slab, r.pass, r.tier), 'pane-tech');
   }
 
+  // ---------------- what came back from below, and the Salt Rite ----------------
+  var rite = null;                                            // the rite in progress: never saved, so leaving the page changes nothing
+  function takeOutcome(o) {
+    var e = me(); if (!e || o.characterId !== e.character.id) { notice('That journey belongs to another Sentient.'); return; }
+    var s = S.applyOutcome(e.state, o, G); if (s.error) { notice(s.error + '.'); return; }
+    var what = { virgin: 'with a virgin crystal', ordinary: 'with ordinary crystals', none: 'with nothing' }[o.prize];
+    if (!confirm('Add this journey to ' + e.character.name + '’s record? They came back ' + what + '.')) return;
+    commit(s, 'Returned from the Guardian Below ' + what + '.' + summary(e.state, s)); tab(o.prize === 'virgin' ? 'rest' : 'honours'); SND.play(o.prize === 'virgin' ? 'legendary' : 'scene');
+  }
+  function paintKeeps() {
+    var s = me().state, k = S.keeps(s), box = $('keeps'), any = k.ghosts.length || k.debts || k.forgot.length || k.rites.length; $('keepsCard').hidden = !any; box.textContent = '';
+    k.rites.forEach(function (r) {
+      var c = G.CRYSTALS[r.crystal], d = el('div', null, 'salt', box); el('b', c.name + (c.aka ? ', ' + c.aka : ''), '', d); el('small', r.by === 'black' ? 'The Black Rite, ' + G.NOXITE[r.noxite].name : r.by === 'beta' ? 'A stretched rite' : 'The Salt Rite', '', d);
+      if (r.spat) el('p', 'You spat it out. You will never know.', '', d); else { if (r.gift) el('p', c.gift + '.', 'gift', d); else el('p', r.night ? 'You had its gift for one night, and you remember it.' : 'The gift did not hold.', '', d); if (r.shadow) el('p', c.shadow + '.', 'shade', d); if (r.by === 'black') el('p', G.NOXITE[r.noxite].text, 'shade', d); el('p', r.by === 'black' ? 'You gave nothing. Someone else did.' : 'It asked: ' + c.asks + '.', 'gave', d); }
+      if (r.words) el('p', '“' + r.words + '”', 'gave', d);
+    });
+    if (k.forgot.length) el('p', 'Forgotten until you rest: ' + k.forgot.join(', ') + ' (−2).', '', box);
+    if (k.debts) { el('p', 'Kuruzoga is owed ' + (k.debts > 1 ? k.debts + ' names.' : 'a name.') + ' Once for each, it may turn a Triumph into a Disaster.', '', box); btnIn(box, 'It calls the debt', 'danger', function () { commit(S.callDebt(me().state), 'Kuruzoga called a debt: a Triumph became a Disaster.'); SND.play('bolt'); }); }
+    if (k.ghosts.length) { var t = el('details', null, 'secret', box); el('summary', 'Private: for this player only', '', t); k.ghosts.forEach(function (g) { var x = G.GHOSTS[g]; el('b', x.name + ', ' + x.who, '', t); el('p', x.gift, '', t); el('p', x.burden, '', t); }); }
+    paintPale();
+  }
+  function btnIn(box, text, cls, f) { var b = el('button', text, cls, box); b.type = 'button'; b.addEventListener('click', f); return b; }
+  function field(box, label, node) { var g = el('div', null, 'input-group', box), l = el('label', label, '', g); node.id = 'f' + label.replace(/\W/g, ''); l.htmlFor = node.id; g.appendChild(node); return node; }
+  function select(options) { var n = el('select'); options.forEach(function (o) { var p = el('option', o[1], '', n); p.value = o[0]; }); return n; }
+  var tasteOf = function (c) { return c.name + (c.aka ? ', the ' + c.aka : ''); };
+  function paintPale() {
+    var s = me().state, k = S.keeps(s), box = $('pale'); $('paleCard').hidden = !k.pale.length && !rite; if (rite && rite.who !== me().character.id) rite = null; if (rite) return; box.textContent = ''; if (!k.pale.length) { $('paleCard').hidden = true; return; }
+    var n = k.rites.length + 1; el('p', 'You hold ' + (k.pale.length > 1 ? k.pale.length + ' virgin crystals' : 'a virgin crystal') + ', wrapped in your own wool. Nobody knows which kind. Your mouth is watering.', '', box);
+    btnIn(box, n === 1 ? 'The Salt Rite' : 'Stretch for another rite', 'gold', prepare).id = 'riteBtn';
+    if (n === 1) btnIn(box, 'The Black Rite', 'danger', black).id = 'blackBtn';
+    btnIn(box, 'Crush it for one Triumph', 'quiet', function () { if (!confirm('Spend it? One check becomes a pass with a Triumph. The crystal is gone.')) return; commit(S.dropPale(me().state), 'Crushed a virgin crystal: one check became a pass with a Triumph. It tasted of nothing.'); SND.play('triumph'); }).id = 'crushBtn';
+    btnIn(box, 'Light has touched it', 'quiet', function () { if (!confirm('Is it spoiled? It becomes one ordinary Type 4 crystal.')) return; commit(S.dropPale(me().state, true), 'Light touched a virgin crystal. It is an ordinary Type 4 crystal now.'); }).id = 'lightBtn';
+  }
+  function leave(box) { btnIn(box, 'Not yet', 'quiet', function () { rite = null; paintPale(); }); }
+  function whichCrystal(p, box) { if (p.known !== undefined) { el('p', 'You have tasted this one before. It is ' + tasteOf(G.CRYSTALS[p.known]) + '.', '', box); return null; }                            // how the crystal was won decides how it is known
+    var all = [['', 'Cast for it']].concat(G.CRYSTALS.map(function (c) { return [String(c.id), c.name + ': ' + c.gift]; }));
+    if (p.way === 'plead') { all[0][1] = 'Choose for their need'; return field(box, 'For the Game Master', select(all)); } return null;
+  }
+  function castCrystal(p, pick) { if (p.known !== undefined) return p.known; if (pick && pick.value !== '') return +pick.value; var from = p.kind && G.KINDS[p.kind] ? G.KINDS[p.kind].from : 1, hex = from - 1 + H.randint(rng, p.kind ? 16 : 64); return G.crystalFor(hex).id; }
+  function prepare() {
+    var k = S.keeps(me().state), n = k.rites.length + 1, sh = G.share(n), box = $('pale'); rite = { who: me().character.id, n: n }; box.textContent = '';
+    if (n > 1) { el('p', 'There is room in one life for one rite. Nox-Resin Beta makes more, and it costs.', '', box); ladder(el('div', null, '', box), [['This would be rite', n], ['After a pass, the gift holds on', sh.on === sh.die ? 'a ' + sh.on + ' on a d' + sh.die : sh.on + ' or more on a d' + sh.die], ['The shadow', 'comes unless the salt stays silent'], ['Skulduggery', '+' + G.stain(n)]]); }
+    el('p', 'Nine nights of the Veil Moon:', 'gap', box); var ol = el('ol', null, 'rite', box);
+    (n > 1 ? ['Work the resin with the grease of your own wool, and rub it into your brow.'] : []).concat(['Shear your own fleece and wrap the crystal. No other hand may touch it.', 'Tell your flock the thing you have never told them.', 'Bind your eyes. No flame, no lamp, no device.', 'On the ninth night, kneel. The flock circles you and hums one low note.']).forEach(function (t) { el('li', t, '', ol); });
+    var w = field(box, 'One true sentence', el('textarea')); w.maxLength = 200; w.rows = 2; w.placeholder = 'What you want, and who it is for';
+    var wit = field(box, 'Who is in the circle', select([['1', 'At least one witness'], ['0', 'Nobody: −2 to the check']])), pick = whichCrystal(k.pale[0], box);
+    btnIn(box, 'Taste', 'gold', function () {
+      if (!w.value.trim()) { notice('Say one true sentence first.'); return; } notice(''); rite.words = w.value.trim(); rite.alone = wit.value === '0'; rite.crystal = castCrystal(k.pale[0], pick); taste();
+    }).id = 'tasteBtn'; leave(box);
+  }
+  function taste() {
+    var c = G.CRYSTALS[rite.crystal], box = $('pale'), d = G.KINDS[c.kind]; box.textContent = ''; SND.play('oraclize'); el('p', 'The salt opens. It is ' + tasteOf(c) + '.', 'aloud', box); el('p', c.gift + '.', 'gift', box); el('p', 'It asks: ' + c.asks + '.', '', box);
+    btnIn(box, 'Give it, and make the ' + d.domain + ' check', 'gold', function () { domain = d.domain; var mod = (parseInt($('modIn').value, 10) || 0) - me().state.disquiet - (rite.alone ? 2 : 0); rolled(H.rollCheck(rng, { die: +$('dieSel').value, mod: mod, dc: me().character.dc[d.domain].value }), 0); }).id = 'giveBtn';
+    btnIn(box, 'Spit it out', 'danger', function () { if (!confirm('The crystal is lost, and so is this rite. Spit it out?')) return; var x = S.saltRite(me().state, { crystal: rite.crystal, spat: true, words: rite.words }, G); rite = null; commit(x.state, 'Spat out the salt. It was ' + tasteOf(c) + '.'); }).id = 'spitBtn';
+  }
+  function rolled(r, used) {
+    var box = $('pale'), s = me().state; box.textContent = ''; SND.play(SND.forRoll(r)); window.AuldEweHaptic(r.tier === 'T' ? [60, 40, 140] : [220]);
+    el('p', r.tierName + ', ' + (r.pass ? 'passed' : 'failed') + '. Hexagram ' + r.cast + ', ' + D.NAMES[r.cast] + '; d' + r.die + ', ' + (r.bolted ? 'the Bolt' : r.roll) + '.', 'aloud', box);
+    if (r.tier === 'D' && s.fate - used > 0 && used < 2) btnIn(box, 'Spend a Fate Point: +1 to the die', 'quiet', function () { var x = H.mitigateDisaster(r, H.newFate(1), 1); rolled(x.result, used + 1); }).id = 'riteFate';
+    btnIn(box, 'Let the salt answer', 'gold', function () { answer(r, used); }).id = 'answerBtn';
+  }
+  function answer(r, used) {
+    var before = me().state, s = used ? S.spendFate(before, used) : before, sh = G.share(rite.n), roll = sh && r.pass ? H.randint(rng, sh.die) : 0, c = G.CRYSTALS[rite.crystal], x = S.saltRite(s, { crystal: rite.crystal, r: r, roll: roll, words: rite.words }, G), v = x.result;
+    var t = v.silent ? 'The salt is silent. The crystal is not spent; try again next Veil Moon.' : v.gift ? 'The gift is yours' + (v.shadow ? ', and so is its shadow.' : ', whole.') : v.night ? 'You have the gift for one night' + (v.shadow ? ', and its shadow for good.' : ', and the memory of it for ever.') : 'The gift does not hold' + (v.shadow ? '. The shadow does.' : '.');
+    rite = null; commit(x.state, 'The ' + (x.n > 1 ? 'stretched ' : '') + 'Salt Rite, ' + tasteOf(c) + ': ' + t + (roll ? ' Share die: ' + roll + '.' : '') + summary(before, x.state)); notice(t + (roll ? ' The share die showed ' + roll + '; it needed ' + sh.on + '.' : '')); SND.play(v.gift ? 'legendary' : v.silent ? 'scene' : 'disaster'); if (!v.silent) tab('honours');
+  }
+  function black() {
+    var k = S.keeps(me().state), box = $('pale'); rite = { who: me().character.id, n: 1 }; box.textContent = '';
+    el('p', 'Steep the crystal in noxite and the salt turns black. It always works. Someone who never agreed pays. You gain a Twisted Taint, and no rite after this one.', '', box);
+    var nx = field(box, 'Noxite', select(Object.keys(G.NOXITE).map(function (n) { return [n, G.NOXITE[n].name]; }))), w = field(box, 'What you want', el('textarea')), pick = whichCrystal(k.pale[0], box); w.maxLength = 200; w.rows = 2; el('p', G.NOXITE.alpha.text, '', box).id = 'nxText'; nx.addEventListener('change', function () { $('nxText').textContent = G.NOXITE[nx.value].text; });
+    btnIn(box, 'Take the black salt', 'danger', function () { if (!confirm('This cannot be a Salt Rite afterwards. Take it?')) return; var before = me().state, id = castCrystal(k.pale[0], pick), s = S.blackRite(before, { crystal: id, noxite: nx.value, words: w.value.trim() }, G); rite = null; if (s.error) { notice(s.error + '.'); paintPale(); return; } commit(s, 'The Black Rite, ' + tasteOf(G.CRYSTALS[id]) + '.' + summary(before, s)); SND.play('disaster'); tab('honours'); }).id = 'blackGo'; leave(box);
+  }
+
   // ---------------- actions ----------------
   var WHEN = { triumph: 'On a Triumph', conflict: 'On a Conflict', disaster: 'On a Disaster', always: 'Always' }, WHO = { self: 'you', foe: 'your foe', allies: 'your allies' };
   function amountText(a) { return String(a); }
@@ -154,7 +227,7 @@
   function listChanges(before, after) {
     var out = []; [['resilience'], ['disquiet'], ['skulduggery'], ['grace'], ['fate'], ['tp']].forEach(function (k) { var d = after[k[0]] - before[k[0]]; if (k[0] === 'skulduggery') d = after.totalSkulduggery - before.totalSkulduggery || d; if (d) out.push([k[0], (d > 0 ? '+' : '−') + Math.abs(d) + ' ' + nameOf(k[0])]); });
     if (after.taints > before.taints) out.push(['skulduggery', 'A Twisted Taint settles on you']);
-    Object.keys(after.pouch).forEach(function (k) { var d = after.pouch[k] - before.pouch[k]; if (d) out.push([null, '+' + d + ' ' + nameOf(k)]); });
+    Object.keys(after.pouch).forEach(function (k) { var d = after.pouch[k] - before.pouch[k]; if (d) out.push([null, (d > 0 ? '+' : '−') + Math.abs(d) + ' ' + nameOf(k)]); });
     return out;
   }
   function showResult(title, r, before, after, outgoing, extra, pane) {
@@ -218,6 +291,6 @@
 
   wire(); load();
   // A Character can arrive from the Forge in the address (never sent to a server). It is cleared afterwards so a refresh does not load it again.
-  var sent = CH.fromFragment(location.hash); if (sent) { bring(sent); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+  var sent = CH.fromFragment(location.hash), back = G.fromFragment(location.hash); if (sent) { var came = bring(sent); if (came && back) takeOutcome(back); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
   if (me()) $('dieSel').value = String(me().character.dieTier); paint();
 })();
