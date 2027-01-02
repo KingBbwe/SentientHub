@@ -4,7 +4,8 @@
      - Attuning to aetherix is a check on the Spiritual DC.
      - Gangas and Doshis DO NOT work with aetherix.
      - Devices run on fudment crystals: one price to acquire, another to use.
-   Readings made here, open to ruling: the four frequency bands are the four DC bands; the slab's frequency is the Codex's core frequency for its
+   Ruled 2027-01-02: the four frequency bands are the four DC bands; a device's effect is the Game Master's word.
+   Readings made here, open to ruling: the slab's frequency is the Codex's core frequency for its
    hexagram (the word "Magical" is dropped, as aetherix work is not magic); only devices within the 20 in-game Fuddy cap are offered. */
 (function (root) {
   'use strict';
@@ -71,7 +72,7 @@
     ["Path Finder", "Travel", "Personal", "Navigation", 2, "Quartz", 200, 10, "week", "Advanced navigation system with danger detection."],
     ["Emergency Beacon", "Messages", "Personal", "Distress", 2, "Crimson", 200, 10, "use", "Emergency signal device with location tracking."]].map(function (d) { return { name: d[0], kind: d[1], scale: d[2], purpose: d[3], type: d[4], crystal: d[5], acquire: d[6], use: d[7], per: d[8], text: d[9] }; });
   var RATES = { 1: 20, 2: 10, 3: 5, 4: 2 };          // crystals of each type for 1 in-game Fuddy
-  // Where each lineage comes from: settlement, place, alliances. Luminary, Noble and Elder Ewelings and Mechanized Tinkerweaves have no homeland in the sources.
+  // Where each lineage comes from: settlement, place, alliances. Lineages that were made rather than settled are in ORIGINS.
   var HOMES = {
     'Lamolians': ['Woolhaven', 'a valley of DYORberry groves in the Verdant Woods', ['Order of DYOR']],
     'Ewelings': ['Truesite', 'a high plateau between the Sky Peaks and the Golden Plains', ['Order of DYOR', 'Aether Watch']],
@@ -86,6 +87,11 @@
     'Mersheep Eweings': ['Luminous Depths', 'a city of living coral in the Ocean of Mists', ['Coastal Alliance', 'Aether Watch']],
     'Eweing Tinkerwools': ['Visionforge', 'a valley where the Sky Peaks meet the Golden Plains', ['Aether Watch', "Tinker's Guild"]]
   };
+  // Ruled 2027-01-02: these four have no homeland, because they were made.
+  var FIRST = 'One of the oldest, original lineages: made and genetically stabilised, not born of any land.';
+  var ORIGINS = { 'Elder Ewelings': FIRST, 'Luminary Ewelings': FIRST, 'Noble Ewelings': FIRST,
+    'Mechanized Tinkerweaves': 'A hybrid lineage made in centres of high technology, where the tinkering with genetics and robotics goes on.' };
+  function origin(lineage) { return ORIGINS[lineage] || null; }
   function hex(n) { n = +n; if (!(n % 1 === 0 && n >= 1 && n <= 64)) throw new RangeError('hexagram 1-64 required'); return n; }
   function band(n) { var i = Math.floor((hex(n) - 1) / 16); return { from: i * 16 + 1, to: i * 16 + 16, name: ['First', 'Second', 'Third', 'Fourth'][i] }; }
   function slabs(n) { var b = band(n), out = []; for (var i = b.from; i <= b.to; i++) out.push(i); return out; }
@@ -100,6 +106,6 @@
     if (pass) return 'The slab answers at the frequency of ' + f + ', and you ' + w.does + (tier === 'T' ? ', just as you meant it.' : tier === 'C' ? ', but with a complication.' : ', at a serious price.');
     return 'The slab will not hold the frequency of ' + f + (tier === 'T' ? ', but you learn from its silence.' : tier === 'C' ? '. Nothing is lost; you may try again at a price.' : ', and its energy turns on you.');
   }
-  var api = { FREQ: FREQ, WORKS: WORKS, DEVICES: DEVICES, RATES: RATES, HOMES: HOMES, band: band, slabs: slabs, canAttune: canAttune, canWork: canWork, device: device, fuddyPrice: fuddyPrice, home: home, tell: tell };
+  var api = { FREQ: FREQ, WORKS: WORKS, DEVICES: DEVICES, RATES: RATES, HOMES: HOMES, ORIGINS: ORIGINS, origin: origin, band: band, slabs: slabs, canAttune: canAttune, canWork: canWork, device: device, fuddyPrice: fuddyPrice, home: home, tell: tell };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.AuldEweAetherix = api;
 })(typeof window !== 'undefined' ? window : this);
