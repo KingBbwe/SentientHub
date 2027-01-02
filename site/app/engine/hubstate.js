@@ -72,7 +72,7 @@
   function useMaster(s) { if (!s.tongue) return { error: 'This Sentient has no Tongue' }; if (s.masterUsed) return { error: 'Already used since the last rest' }; s = copy(s); s.masterUsed = true; return s; }
 
   // ---- downtime and standing
-  function longRest(s) { s = copy(s); s.resilience = s.resilienceMax; s.disquiet = 0; s.tp = s.tpMax; s.masterUsed = false; s.burnout = false; return s; }
+  function longRest(s) { s = copy(s); s.resilience = s.resilienceMax; s.disquiet = 0; s.tp = s.tpMax; s.masterUsed = false; s.burnout = false; if (s.keeps) s.keeps.forgot = []; return s; }
   function cleanse(s, n) { var c = Math.min(n, s.skulduggery, s.grace); s = copy(s); s.skulduggery -= c; s.grace -= c; return { state: s, cleansed: c }; }
   function awardFeat(s) { s = copy(s); s.feats++; return s; }
   function standing(s) {
@@ -102,11 +102,50 @@
     s = copy(s); s.pouch[k] -= lots * rate; s.pouch.inGameFuddy += lots; return s;
   }
 
+  // ---- what a Sentient keeps from the Guardian Below, and the Salt Rite. Browser only, like devices. G is guardian.js, passed in.
+  function keeps(s) { return s.keeps || { pale: [], ghosts: [], debts: 0, forgot: [], rites: [], outcomes: [] }; }
+  function withKeeps(s) { s = copy(s); s.keeps = copy(keeps(s)); return s; }
+  // Adds one validated result from Hex & Die, once.
+  function applyOutcome(s, o, G) {
+    if (keeps(s).outcomes.indexOf(o.id) >= 0) return { error: 'That journey is already in the record' };
+    s = withKeeps(s); var k = s.keeps, fp = Math.min(o.fateSpent, s.fate); k.outcomes.push(o.id); s.checks += o.checks;
+    if (o.tithes.indexOf('fortune') >= 0) Object.keys(s.pouch).forEach(function (x) { s.pouch[x] = 0; });
+    if (fp) payFate(s, fp); change(s, 'resilience', 'lose', o.lost); change(s, 'disquiet', 'gain', o.disquiet); change(s, 'skulduggery', 'gain', o.skulduggery); change(s, 'grace', 'gain', o.grace); s.feats += o.feats;
+    if (o.prize === 'ordinary') s.pouch.type3 = Math.min(CAPS.type3, s.pouch.type3 + G.TYPE3); if (o.prize === 'virgin') k.pale.push({ way: o.way, kind: o.kind });
+    if (o.ghost && k.ghosts.indexOf(o.ghost) < 0) k.ghosts.push(o.ghost); if (o.forgot) k.forgot.push(o.forgot); if (o.tithes.indexOf('name') >= 0) k.debts++;
+    return s;
+  }
+  function callDebt(s) { if (!keeps(s).debts) return { error: 'No debt is owed' }; s = withKeeps(s); s.keeps.debts--; return s; }
+  function dropPale(s, spoiled) { if (!keeps(s).pale.length) return { error: 'You hold no virgin crystal' }; s = withKeeps(s); s.keeps.pale.shift(); if (spoiled) s.pouch.type4 = Math.min(CAPS.type4, s.pouch.type4 + 1); return s; }
+  // One finished Salt Rite. r is the check, roll the share die (from the second rite on), or spat when the salt was refused.
+  function saltRite(s, x, G) {
+    if (!keeps(s).pale.length) return { error: 'You hold no virgin crystal' };
+    s = withKeeps(s); var k = s.keeps, n = k.rites.length + 1, c = G.CRYSTALS[x.crystal], v = x.spat ? { silent: false, gift: false, night: false, shadow: false } : G.riteResult(n, x.r, x.roll);
+    if (!v.silent) k.pale.shift(); else k.pale[0].known = x.crystal;             // the salt has been tasted: it is the same crystal next time
+    if (v.gift && c.name === 'Silver') { s.taints = 0; }                         // every earlier Taint; this rite's own stain comes after
+    if (n > 1 && !x.spat && !v.silent) k.rites.forEach(function (q) { if (q.gift) q.shadow = true; });
+    if (n > 1) addSkul(s, G.stain(n));
+    if (!v.silent) k.rites.push({ crystal: x.crystal, by: n > 1 ? 'beta' : 'salt', gift: v.gift, night: v.night, shadow: v.shadow, spat: !!x.spat, words: String(x.words || '').slice(0, 200) });
+    return { state: s, result: v, n: n };
+  }
+  function blackRite(s, x, G) {
+    if (!keeps(s).pale.length) return { error: 'You hold no virgin crystal' }; if (keeps(s).rites.length) return { error: 'The Black Rite cannot be stretched: a rite has already been taken' };
+    s = withKeeps(s); s.keeps.pale.shift(); if (G.CRYSTALS[x.crystal].name === 'Silver') s.taints = 0; addSkul(s, P.SKUL_MAX);
+    s.keeps.rites.push({ crystal: x.crystal, by: 'black', noxite: x.noxite, gift: true, night: false, shadow: false, spat: false, words: String(x.words || '').slice(0, 200) }); return s;
+  }
+  function validKeeps(k) {
+    var str = function (x, n) { return typeof x === 'string' && x.length <= n; }, arr = function (a, n, f) { return Array.isArray(a) && a.length <= n && a.every(f); }, bool = function (b) { return typeof b === 'boolean'; };
+    return !!k && typeof k === 'object' && arr(k.pale, 50, function (p) { return !!p && str(p.way, 10) && (p.kind === null || str(p.kind, 10)) && (p.known === undefined || (Number.isInteger(p.known) && p.known >= 0 && p.known < 32)); }) && arr(k.ghosts, 3, function (g) { return ['retribution', 'mnemonic', 'nexus'].indexOf(g) >= 0; }) && Number.isInteger(k.debts) && k.debts >= 0 &&
+      arr(k.forgot, 50, function (f) { return str(f, 60); }) && arr(k.outcomes, 1000, function (o) { return str(o, 32); }) &&
+      arr(k.rites, 100, function (r) { return !!r && Number.isInteger(r.crystal) && r.crystal >= 0 && r.crystal < 32 && ['salt', 'beta', 'black'].indexOf(r.by) >= 0 && (r.by !== 'black' || ['alpha', 'beta', 'gamma'].indexOf(r.noxite) >= 0) && bool(r.gift) && bool(r.shadow) && bool(r.night) && bool(r.spat) && str(r.words, 200); });
+  }
+
   // Refuses a damaged or hand-made save rather than showing nonsense.
   function valid(s) {
     var int = function (n) { return Number.isInteger(n) && n >= 0; };
     if (!s || typeof s !== 'object' || !s.pouch || !Array.isArray(s.held) || !s.held.every(function (h) { return typeof h === 'string'; })) return false;
     if (s.devices !== undefined && !(Array.isArray(s.devices) && s.devices.every(function (d) { return typeof d === 'string'; }))) return false;
+    if (s.keeps !== undefined && !validKeeps(s.keeps)) return false;
     var t = create(3, null);
     return Object.keys(t).every(function (k) { return typeof t[k] === 'number' ? int(s[k]) : typeof t[k] === 'boolean' ? typeof s[k] === 'boolean' : true; }) &&
       Object.keys(t.pouch).every(function (k) { return int(s.pouch[k]); }) && (s.tongue === null || typeof s.tongue === 'string') &&
@@ -122,6 +161,6 @@
   }
 
   var api = { P: P, CAPS: CAPS, VILLAINY: VILLAINY, VENERABLE: VENERABLE, create: create, inflict: inflict, spendFate: spendFate, rewardsFor: rewardsFor, settle: settle, firing: firing, perform: perform,
-    speak: speak, afterSpeaking: afterSpeaking, useMaster: useMaster, longRest: longRest, cleanse: cleanse, awardFeat: awardFeat, standing: standing, devices: devices, acquire: acquire, power: power, deposit: deposit, valid: valid, condition: condition };
+    speak: speak, afterSpeaking: afterSpeaking, useMaster: useMaster, longRest: longRest, cleanse: cleanse, awardFeat: awardFeat, standing: standing, devices: devices, acquire: acquire, power: power, deposit: deposit, keeps: keeps, applyOutcome: applyOutcome, callDebt: callDebt, dropPale: dropPale, saltRite: saltRite, blackRite: blackRite, valid: valid, condition: condition };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HubState = api;
 })(typeof window !== 'undefined' ? window : this);
