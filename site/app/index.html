@@ -52,6 +52,7 @@
       <div class="mode-group" id="tabs" role="tablist">
         <button class="mode-button active" role="tab" id="tab-act" aria-controls="pane-act" aria-selected="true">Act</button>
         <button class="mode-button" role="tab" id="tab-rest" aria-controls="pane-rest" aria-selected="false">Rest</button>
+        <button class="mode-button" role="tab" id="tab-tech" aria-controls="pane-tech" aria-selected="false">Tech</button>
         <button class="mode-button" role="tab" id="tab-table" aria-controls="pane-table" aria-selected="false">Table</button>
         <button class="mode-button" role="tab" id="tab-honours" aria-controls="pane-honours" aria-selected="false">Honours</button>
       </div>
@@ -93,6 +94,35 @@
           <p class="card-title">Atone</p>
           <p id="cleanseInfo"></p>
           <button id="cleanseBtn" type="button">Cleanse</button>
+        </div>
+      </div>
+
+      <div class="pane" id="pane-tech" role="tabpanel" aria-labelledby="tab-tech" hidden>
+        <div class="card">
+          <p class="card-title">Aetherix</p>
+          <p id="axInfo"></p>
+          <div id="axForm">
+            <div class="input-group"><label for="axSlab">Slab</label><select id="axSlab"></select></div>
+            <div class="input-group"><label for="axWork">What you attempt</label><select id="axWork"></select></div>
+            <button id="axBtn" type="button" class="teal">Work the aetherix</button>
+          </div>
+        </div>
+        <div class="card">
+          <p class="card-title">Your devices</p>
+          <div id="devices"></div>
+        </div>
+        <div class="card">
+          <p class="card-title">Acquire a device</p>
+          <div class="input-group"><label for="devSel">Device</label><select id="devSel"></select></div>
+          <p id="devText"></p>
+          <div id="devCost"></div>
+          <button id="devCrystals" type="button"></button>
+          <button id="devFuddy" type="button" class="gold"></button>
+        </div>
+        <div class="card">
+          <p class="card-title">Crystal Bank</p>
+          <p>Deposit crystals for in-game Fuddy. No FUDDY token moves.</p>
+          <div id="bank"></div>
         </div>
       </div>
 
@@ -148,6 +178,7 @@
   <script src="engine/tongues.js"></script>
   <script src="engine/hubdata.js"></script>
   <script src="engine/hubstate.js"></script>
+  <script src="engine/aetherix.js"></script>
   <script src="engine/haptics.js"></script>
   <script src="engine/sound.js"></script>
   <script src="engine/avatars.js"></script>

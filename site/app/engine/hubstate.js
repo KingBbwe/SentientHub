@@ -82,10 +82,31 @@
       slotsFree: Math.max(0, div(medals, P.MEDALS_FOR_SKILL) - s.held.length), venerableStatus: s.held.length >= P.SKILLS_FOR_VENERABLE };
   }
 
+  // ---- devices and the Crystal Bank (in-game Fuddy only). Browser only for now: the canister does not hold devices. d is an entry from aetherix.js.
+  // state.devices is absent until the first device is acquired, so older saves and the canister comparison are unaffected.
+  function devices(s) { return s.devices || []; }
+  function acquire(s, d, price, pay) {
+    if (devices(s).indexOf(d.name) >= 0) return { error: 'You already have the ' + d.name };
+    var k = pay === 'fuddy' ? 'inGameFuddy' : 'type' + d.type, n = pay === 'fuddy' ? price : d.acquire;
+    if (s.pouch[k] < n) return { error: 'Not enough in your pouch: ' + s.pouch[k] + ' of ' + n + ' needed' };
+    s = copy(s); s.pouch[k] -= n; s.devices = devices(s).concat(d.name); return s;
+  }
+  function power(s, d) {
+    var k = 'type' + d.type; if (devices(s).indexOf(d.name) < 0) return { error: 'You do not have the ' + d.name };
+    if (s.pouch[k] < d.use) return { error: 'Not enough Type ' + d.type + ' crystals: ' + s.pouch[k] + ' of ' + d.use + ' needed' };
+    s = copy(s); s.pouch[k] -= d.use; return s;
+  }
+  // Deposits as many whole lots as the pouch and the Fuddy cap allow.
+  function deposit(s, type, rate) {
+    var k = 'type' + type, lots = Math.min(div(s.pouch[k], rate), CAPS.inGameFuddy - s.pouch.inGameFuddy); if (lots < 1) return { error: 'Nothing to deposit' };
+    s = copy(s); s.pouch[k] -= lots * rate; s.pouch.inGameFuddy += lots; return s;
+  }
+
   // Refuses a damaged or hand-made save rather than showing nonsense.
   function valid(s) {
     var int = function (n) { return Number.isInteger(n) && n >= 0; };
     if (!s || typeof s !== 'object' || !s.pouch || !Array.isArray(s.held) || !s.held.every(function (h) { return typeof h === 'string'; })) return false;
+    if (s.devices !== undefined && !(Array.isArray(s.devices) && s.devices.every(function (d) { return typeof d === 'string'; }))) return false;
     var t = create(3, null);
     return Object.keys(t).every(function (k) { return typeof t[k] === 'number' ? int(s[k]) : typeof t[k] === 'boolean' ? typeof s[k] === 'boolean' : true; }) &&
       Object.keys(t.pouch).every(function (k) { return int(s.pouch[k]); }) && (s.tongue === null || typeof s.tongue === 'string') &&
@@ -101,6 +122,6 @@
   }
 
   var api = { P: P, CAPS: CAPS, VILLAINY: VILLAINY, VENERABLE: VENERABLE, create: create, inflict: inflict, spendFate: spendFate, rewardsFor: rewardsFor, settle: settle, firing: firing, perform: perform,
-    speak: speak, afterSpeaking: afterSpeaking, useMaster: useMaster, longRest: longRest, cleanse: cleanse, awardFeat: awardFeat, standing: standing, valid: valid, condition: condition };
+    speak: speak, afterSpeaking: afterSpeaking, useMaster: useMaster, longRest: longRest, cleanse: cleanse, awardFeat: awardFeat, standing: standing, devices: devices, acquire: acquire, power: power, deposit: deposit, valid: valid, condition: condition };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.HubState = api;
 })(typeof window !== 'undefined' ? window : this);
